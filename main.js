@@ -22,7 +22,17 @@ function readData() {
   try {
     if (!fs.existsSync(file)) return null;
     const raw = fs.readFileSync(file, 'utf8');
-    return JSON.parse(raw);
+    // отрезаем BOM, если вдруг появился (ломает JSON.parse)
+    const clean = raw.charCodeAt(0) === 0xFEFF ? raw.slice(1) : raw;
+    try {
+      return JSON.parse(clean);
+    } catch (parseErr) {
+      // файл повреждён — НЕ начинаем с нуля, а сохраняем повреждённый файл отдельно
+      const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+      try { fs.writeFileSync(path.join(path.dirname(file), 'myplan-data.corrupt-' + stamp + '.json'), raw); } catch (e) {}
+      console.error('data file corrupted, saved aside as myplan-data.corrupt-' + stamp + '.json', parseErr);
+      return null;
+    }
   } catch (e) {
     console.error('readData error', e);
     return null;

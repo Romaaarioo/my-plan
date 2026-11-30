@@ -113,6 +113,17 @@ const Sync = (() => {
   }
 
   // ---------- GitHub API ----------
+  // Ищем уже существующий гист «Мой План» (чтобы второе устройство подключалось к тем же данным)
+  async function findExistingGist(token) {
+    try {
+      const res = await fetch(API + '/gists?per_page=100', { headers: headers(token) });
+      if (!res.ok) return null;
+      const gists = await res.json();
+      const mine = gists.find(g => g.files && g.files[FILE] && !g.public);
+      return mine ? mine.id : null;
+    } catch (e) { return null; }
+  }
+
   async function createGist(token, data) {
     const body = {
       description: 'MyPlan — данные приложения (не редактировать вручную)',
@@ -160,8 +171,10 @@ const Sync = (() => {
           try { remoteData = JSON.parse(file.content); } catch (e) { remoteData = null; }
         }
       } else {
-        // первый запуск: проверяем токен и создаём гист
-        gistId = await createGist(c.token, payloadForPush());
+        // первое подключение: ищем существующий гист «Мой План» (второе устройство),
+        // если нет — создаём
+        gistId = await findExistingGist(c.token);
+        if (!gistId) gistId = await createGist(c.token, payloadForPush());
         setCfg({ gistId });
       }
 
@@ -201,7 +214,8 @@ const Sync = (() => {
       if (gistId) {
         await fetchGist(token, gistId); // проверяем доступ
       } else {
-        gistId = await createGist(token, payloadForPush());
+        gistId = await findExistingGist(token);
+        if (!gistId) gistId = await createGist(token, payloadForPush());
       }
       setCfg({ token, gistId });
       setStatus('ok');
